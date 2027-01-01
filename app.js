@@ -20,8 +20,8 @@ var store;
 function go(v){ if(location.hash==='#'+v) render(); else location.hash=v; }
 window.addEventListener('hashchange',function(){ render(true); });
 var VIEWS={'':vLanding,join:vJoin,unit:vUnit,lesson:vLesson,reflect:vReflect,progress:vProgress,signin:vSignin,classes:vClasses,
-  lessons:vTLessons,weekly:vTWeekly,live:vTLive,grid:vTGrid,pupil:vTPupil,plan:vTPlan,cards:vTCards,present:vPresent};
-var TEACHER={classes:1,lessons:1,weekly:1,live:1,grid:1,pupil:1,plan:1,cards:1,present:1};
+  lessons:vTLessons,weekly:vTWeekly,live:vTLive,grid:vTGrid,pupil:vTPupil,plan:vTPlan,cards:vTCards,present:vPresent,work:vTWork};
+var TEACHER={classes:1,lessons:1,weekly:1,live:1,grid:1,pupil:1,plan:1,cards:1,present:1,work:1};
 function render(top){
   var v=location.hash.replace('#',''); if(!VIEWS[v]) v='';
   if(TEACHER[v]&&!store.teacher()) v='signin';
@@ -29,7 +29,7 @@ function render(top){
   if(({unit:1,lesson:1,reflect:1,progress:1})[v]&&!S.code2) v='join';
   if(v==='lesson'&&!S.L) v='unit';
   if(v==='reflect'&&!S.R) v='unit';
-  document.body.classList.toggle('projector',v==='present');
+  document.body.classList.toggle('projector',v==='present'); closeSheet(); if(v!=='lesson') rallyStop();
   S.view=v; var m=el('screen'); m.innerHTML=''; VIEWS[v](m); if(top) window.scrollTo(0,0);
 }
 function on(id,fn,ev){ var e=el(id); if(e) e.addEventListener(ev||'click',fn); }
@@ -44,13 +44,13 @@ function vLanding(m){
     '<div class="btn-row"><button class="btn gold" id="goPupil">I am a student</button><button class="btn outline" id="goTeach">I am a teacher</button></div></div>'+
     '<div class="heropv" aria-hidden="true">'+['T','O','t','h','th'].map(function(h,i){return '<div class="'+(i===1?'dot':'')+'"><span>'+h+'</span><b>'+['','4','5','6',''][i]+'</b><b>'+['','0','4','5','6'][i]+'</b></div>';}).join('')+'<p>4.56 ÷ 10 = 0.456</p></div></div>'+
     '<div class="weekstrip">'+UNIT.weeks.map(function(w){ return '<div><b>Week '+w.wk+'</b><span>'+esc(w.title)+'</span><small>'+esc(w.dates)+'</small></div>'; }).join('')+'</div>'+
-    (DEMO?'<p class="notice">This is a preview with a sample class of invented students. Try both sides: what you do as FOX-42 shows up in the teacher view. Nothing is sent online.</p>':'');
+    (DEMO?'<p class="notice">This is a preview with a sample class of invented students. Try both sides: what you do as Roll 1 shows up in the teacher view. Nothing is sent online.</p>':'');
   on('goPupil',function(){ go('join'); }); on('goTeach',function(){ go(store.teacher()?'classes':'signin'); });
 }
 function vJoin(m){
   m.innerHTML=slide('1','Join your class','<label class="fld" for="jC">Class code from your teacher</label><input class="in code-in" id="jC" maxlength="5" autocomplete="off" style="max-width:260px" value="'+(DEMO?'DEMO5':esc(lsGet('class')||''))+'">'+
-    '<label class="fld" for="jM">Your code (from your card)</label><input class="in code-in" id="jM" maxlength="12" autocomplete="off" style="max-width:260px" value="'+(DEMO?'FOX-42':esc(lsGet('me')||''))+'">'+
-    '<p class="muted">Type your code exactly as it is on your card. Don’t type your name.</p>'+
+    '<label class="fld" for="jM">Your code (from your card)</label><input class="in code-in" id="jM" maxlength="12" autocomplete="off" style="max-width:260px" value="'+(DEMO?'01-FXK':esc(lsGet('me')||''))+'">'+
+    '<p class="muted">It starts with your roll number, like 07-KTM. Don’t type your name.</p>'+
     '<fieldset class="where"><legend>Where are you working?</legend><label><input type="radio" name="wh" value="class" checked> In class</label><label><input type="radio" name="wh" value="home"> At home</label></fieldset>'+
     '<div class="fb" id="jF" role="alert"></div><div class="btn-row"><button class="btn" id="jB">Start</button><button class="btn ghost" id="jX">Back</button></div>');
   on('jX',function(){ go(''); });
@@ -58,15 +58,15 @@ function vJoin(m){
     var c=el('jC').value.trim().toUpperCase(), me=el('jM').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,''), f=el('jF'), b=this;
     function bad(t){ f.className='fb show no'; f.textContent=t; b.disabled=false; }
     if(c.length!==5) return bad('Ask your teacher for the 5-letter class code.');
-    if(!/^[A-Z]{3,6}-?\d{2}$/.test(me)) return bad('Type your code from your card, like FOX-42.');
-    if(me.indexOf('-')<0) me=me.replace(/(\d{2})$/,'-$1');
+    if(/^\d-?[A-Z]{3}$/.test(me)) me='0'+me; if(/^\d{2}[A-Z]{3}$/.test(me)) me=me.slice(0,2)+'-'+me.slice(2); if(/^[A-Z]{3,6}\d{2}$/.test(me)) me=me.replace(/(\d{2})$/,'-$1');
+    if(!/^(\d{2}-[A-Z]{3}|[A-Z]{3,6}-\d{2})$/.test(me)) return bad('Type your code from your card, like 07-KTM.');
     b.disabled=true;
     store.getClass(c).then(function(cls){
       if(!cls) return bad('That class code isn’t open. Check it with your teacher.');
       S.home=document.querySelector('[name=wh]:checked').value==='home';
       S.code=c; S.code2=me; S.cls=cls; if(!DEMO){ lsSet('class',c); lsSet('me',me); }
-      return store.saveDoc(c,me+'__me',{code2:me,kind:'join',ref:'me',at:Date.now()}).then(function(){ pupilSubs(); go('unit'); });
-    }).catch(function(e){ bad('Could not join: '+(e.code||e.message)+'. Try again.'); });
+      return (cls.cards?store.join(c,me):Promise.resolve()).catch(function(e){ S.code2=null; throw /permission|nocard/.test((e.code||'')+e.message)?new Error('NOCARD'):e; }).then(function(){ return store.saveDoc(c,me+'__me',{code2:me,kind:'join',ref:'me',at:Date.now()}); }).then(function(){ pupilSubs(); go('unit'); });
+    }).catch(function(e){ if(e.message==='NOCARD') return bad('That code isn’t on the class list. Check your card.'); bad('Could not join: '+(e.code||e.message)+'. Try again.'); });
   });
 }
 function pupilSubs(){
@@ -81,7 +81,7 @@ function pupilSubs(){
     else if(S.view==='unit') render();
   }));
   offs.push(store.watchTeacher(S.code,S.code2,function(t){ var old=S.t; S.t=t||{};
-    if(S.view==='unit'||S.view==='progress') render();
+    if(S.view==='unit'||S.view==='progress') render(); if(S.view==='lesson') fillSlots();
     if(S.view==='lesson'&&S.L&&tierSet()&&tierSet()!==((old.tiers||{})[S.L.n])){ S.D.tier=tierSet(); toast('Your teacher has put you on the <b>'+TIERS[S.D.tier]+'</b> route.'); saveL(); render(); } }));
 }
 function lessonState(n){ var st=(S.cls.lessons||{})[n]||'hidden'; if(st!=='open'&&S.code2&&((S.cls.reopen||{})[S.code2]||{})[n]) return 'open'; return st; }
@@ -95,13 +95,13 @@ function vUnit(m){
   m.innerHTML='<p class="loading">Loading your unit…</p>';
   myDocs().then(function(){ if(S.view!=='unit') return;
     var live=S.cls.live||{};
-    m.innerHTML='<div class="pagehead"><div><p class="hero-sub">'+esc(UNIT.sub)+'</p><h1>'+esc(UNIT.title)+'</h1></div><span class="me">'+esc(S.code2)+'</span></div>'+
+    m.innerHTML='<div class="pagehead"><div><p class="hero-sub">'+esc(UNIT.sub)+'</p><h1>'+esc(UNIT.title)+'</h1></div><span class="me">'+esc(myLabel())+'</span></div>'+
     (live.on&&!S.home&&lessonState(live.lesson)==='open'?'<button class="livebar" data-l="'+live.lesson+'"><b>Your class is on Lesson '+live.lesson+' now</b><span>'+esc(les(live.lesson).title)+'</span></button>':'')+
     UNIT.weeks.map(function(w){
       var ws=weekState(w.wk), r=S.docs[S.code2+'__W'+w.wk], tw=((S.t.weeks||{})[w.wk]);
       return '<section class="wk"><h2>Week '+w.wk+' <small>'+esc(w.title)+'</small></h2><div class="lrow">'+LESSONS.filter(function(L){return L.wk===w.wk;}).map(function(L){
         var st=lessonState(L.n), d=S.docs[S.code2+'__L'+L.n];
-        return '<button class="lcard '+st+'" data-l="'+L.n+'"'+(st==='hidden'?' disabled':'')+'><span class="ln">'+L.n+'</span><b>'+esc(L.title)+'</b><span class="lf">'+(st==='hidden'?'Coming soon':stChip(st)+(d?(d.finished?'<i class="tick">Finished</i>':'<i>Started</i>'):'<i>Not started</i>'))+'</span></button>';
+        return '<button class="lcard '+st+'" data-l="'+L.n+'"'+(st==='hidden'?' disabled':'')+'><span class="ln">'+L.n+'</span><b>'+esc(L.title)+'</b><span class="lf">'+(st==='hidden'?'Coming soon':stChip(st)+(d?(d.finished?'<i class="tick">Finished</i>':'<i>Started</i>'):'<i>Not started</i>')+(Object.keys((S.t.work||{})[L.n]||{}).length?'<i class="fbt">Teacher feedback</i>':''))+'</span></button>';
       }).join('')+'</div>'+
       (ws!=='hidden'?'<button class="rcard" data-w="'+w.wk+'"><b>My Week '+w.wk+' reflection</b><span>'+(r?'Done. '+(tw?'Your teacher has replied.':'You can look back at it.'):(ws==='open'?'How is it going? Choose your level on the rubric.':'This week is closed.'))+'</span><span class="rlv">'+(r?r.levels.map(function(x){return lvChip(x);}).join(''):'')+'</span></button>':'')+'</section>';
     }).join('')+'<div class="btn-row"><button class="btn" id="uP">See my progress</button><span class="sp"></span><button class="btn ghost" id="uX">Leave</button></div>';
@@ -115,7 +115,7 @@ function vUnit(m){
 function blank(n){ return {code2:S.code2,kind:'lesson',ref:String(n),stage:'donow',far:0,answers:{},tier:'steady',at:Date.now()}; }
 function openLesson(n){
   store.getDoc(S.code,S.code2+'__L'+n).then(function(d){
-    S.L=les(n); S.D=d||blank(n); S.D.answers=S.D.answers||{}; S.ro=lessonState(n)!=='open'; S.presenting=false; S.waiting=false;
+    S.L=les(n); S.D=d||blank(n); S.D.answers=S.D.answers||{}; S.ro=lessonState(n)!=='open'; S.presenting=false; S.waiting=false; S.yt=null; rallyStop();
     if(tierSet()) S.D.tier=tierSet();
     var st=stagesOf(S.L); S.idx=Math.max(0,st.indexOf(S.D.stage)); if(S.ro) S.idx=0; go('lesson');
   });
@@ -131,18 +131,19 @@ function gated(i){ var v=S.cls.live||{}; return !S.ro&&!S.home&&v.on&&+v.lesson=
 function vLesson(m){
   var L=S.L, st=stagesOf(L), k=st[S.idx], maxI=S.ro?st.length-1:Math.max(S.D.far||0,S.idx);
   m.innerHTML='<div class="stu-top"><button class="btn ghost sm" id="lB">Back to unit</button><b>Lesson '+L.n+': '+esc(L.short)+'</b>'+
-    (L.youdo&&(S.D.cfuDone||tierSet())?'<span class="chip '+S.D.tier+'">'+TIERS[S.D.tier]+' route</span>':'')+'<span class="me">'+esc(S.code2)+'</span></div>'+
+    (L.youdo&&(S.D.cfuDone||tierSet())?'<span class="chip '+S.D.tier+'">'+TIERS[S.D.tier]+' route</span>':'')+'<span class="me">'+esc(myLabel())+'</span></div>'+
     (S.ro?'<p class="robar"><b>Read only.</b> You can look back at this lesson and your answers. Nothing can be changed.</p>':'')+
     '<nav class="steps" aria-label="Lesson steps">'+st.map(function(s,i){ return '<button class="step-dot'+(i===S.idx?' now':i<=maxI?' done':'')+'" data-i="'+i+'"'+(i>maxI||gated(i)?' disabled':'')+'>'+ALL_STAGES[s]+'</button>'; }).join('')+'</nav>'+
-    '<div id="stage"></div><div class="btn-row stage-nav">'+(S.idx>0?'<button class="btn ghost" id="lP">Back</button>':'')+'<span class="sp"></span>'+(k!=='done'?'<button class="btn" id="lN">Next</button>':'')+'</div>';
+    '<div id="stage"></div><div class="btn-row stage-nav">'+(S.idx>0?'<button class="btn ghost" id="lP">Back</button>':'')+'<span class="sp"></span>'+(k!=='done'?'<button class="btn" id="lN">Next: '+ALL_STAGES[st[S.idx+1]]+'</button>':'')+'</div>';
   on('lB',function(){ go('unit'); });
   each('.step-dot',function(b){ b.addEventListener('click',function(){ S.waiting=false; S.idx=+b.dataset.i; saveL(); render(true); }); });
   on('lP',function(){ S.waiting=false; S.idx--; render(true); });
   on('lN',function(){ if(gated(S.idx+1)){ S.waiting=true; render(true); return; } S.idx++; saveL(); render(true); });
   if(S.waiting&&gated(S.idx+1)){ el('stage').innerHTML=slide('…','Wait for your teacher','<p>You are ready. The next part opens when your teacher releases it.</p>','sky'); var nb=el('lN'); if(nb) nb.disabled=true; return; }
+  if(k!=='rally') rallyStop();
   drawStage(k,el('stage'));
 }
-function drawStage(k,box){ box.innerHTML=ST[k](); wire(k); }
+function drawStage(k,box){ box.innerHTML=ST[k](); wire(k); fillSlots(); }
 
 /* ---- questions ---- */
 var Q={};
@@ -153,12 +154,12 @@ function shuf(q,salt){ var n=q.options.length,x=[],i,h=7; for(i=0;i<n;i++)x.push
 function picks(id,q,opt){ opt=opt||{}; Q[id]={q:q,mode:opt.mode||'try'};
   return '<div class="mq" data-id="'+id+'">'+(q.tag?'<span class="qtag">'+esc(q.tag)+'</span>':'')+'<p class="mq-q">'+(opt.num?'<span class="mq-n">'+opt.num+'</span>':'')+esc(q.q)+'</p><div class="choices two">'+shuf(q,id).map(function(oi,p){
     return '<button type="button" class="choice" data-g="'+id+'" data-o="'+oi+'"><span class="k">'+'ABCD'[p]+'</span><span>'+esc(q.options[oi])+'</span></button>'; }).join('')+'</div>'+
-    (opt.mode==='try'?'<button type="button" class="btn sm mq-check" data-id="'+id+'">Check</button>':'')+'<div class="mq-fb" id="'+id+'_fb" role="status"></div></div>'; }
+    (opt.mode==='try'?'<button type="button" class="btn sm mq-check" data-id="'+id+'">Check</button>':'')+'<div class="mq-fb" id="'+id+'_fb" role="status"></div>'+(id==='hk'?'':slotHTML(id))+'</div>'; }
 function item(id,q,opt){ opt=opt||{mode:'try'}; if(q.options) return picks(id,q,opt);
   Q[id]={q:q,mode:opt.mode||'try'};
   return '<div class="mq '+(opt.cls||'')+'" data-id="'+id+'"><p class="mq-q">'+(opt.num?'<span class="mq-n">'+opt.num+'</span>':'')+'<label for="'+id+'">'+esc(q.q)+'</label></p>'+
     (S.presenting?'':(q.kind==='open'?'<textarea class="in" id="'+id+'" maxlength="400"></textarea>':'<input class="in mq-in" id="'+id+'" inputmode="decimal" autocomplete="off" maxlength="60" placeholder="Your answer">')+
-    (opt.mode==='once'?'':'<button type="button" class="btn sm mq-check" data-id="'+id+'">'+(q.kind==='open'?'Compare':'Check')+'</button>'))+'<div class="mq-fb" id="'+id+'_fb" role="status"></div></div>'; }
+    (opt.mode==='once'?'':'<button type="button" class="btn sm mq-check" data-id="'+id+'">'+(q.kind==='open'?'Compare':'Check')+'</button>'))+'<div class="mq-fb" id="'+id+'_fb" role="status"></div>'+slotHTML(id)+'</div>'; }
 function nums(s){ return (String(s).replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/(\d) (?=\d{3}\b)/g,'$1').match(/\d*\.?\d+/g)||[]).map(parseFloat); }
 function keyOk(k,s){ var ns=nums(s),has=function(x){return ns.some(function(y){return Math.abs(x-y)<1e-9;});}; return typeof k==='number'?(ns.length>0&&(has(k)&&(ns.length===1||/[=:]/.test(s)?Math.abs(ns[ns.length-1]-k)<1e-9:true))):k.all.every(has); }
 function isOk(id){ var r=Q[id],q=r.q,a=A(); if(q.options){ var p=a['pick_'+id]; return p==null?null:+p===q.answer; } var v=String(a[id]||'').trim(); if(!v) return null; if(q.kind==='open') return a[id+'_self']?true:null; return keyOk(q.key,v); }
@@ -183,7 +184,7 @@ function wire(k){
     b.addEventListener('click',function(){ each('.choice[data-g="'+g+'"]',function(x){x.classList.remove('sel','correct','wrong');}); b.classList.add('sel'); a['pick_'+g]=b.dataset.o; saveL(false); }); });
   each('#stage .in',function(i){ if(a[i.id]!=null) i.value=a[i.id]; if(lock||(k==='cfu'&&S.D.cfuDone)){ i.readOnly=true; return; } i.addEventListener('input',function(){ a[i.id]=i.value; saveL(false); });
     if(i.tagName==='INPUT') i.addEventListener('keydown',function(e){ if(e.key==='Enter'){ var b=document.querySelector('.mq-check[data-id="'+i.id+'"]'); if(b) b.click(); } }); });
-  each('#stage .mq-check',function(b){ if(lock){ b.remove(); return; } b.addEventListener('click',function(){ var id=b.dataset.id; a[id+'_n']=(a[id+'_n']||0)+1; a[id+'_c']=1; mark(id,a[id+'_n']>=2&&!!Q[id].q.options); tried(); saveL(); }); if(a[b.dataset.id+'_c']) mark(b.dataset.id,(a[b.dataset.id+'_n']||0)>=2&&!!Q[b.dataset.id].q.options); });
+  each('#stage .mq-check',function(b){ if(lock){ b.remove(); return; } b.addEventListener('click',function(){ var id=b.dataset.id; a[id+'_n']=(a[id+'_n']||0)+1; a[id+'_c']=1; mark(id,a[id+'_n']>=2&&!!Q[id].q.options); saveL(); if(k==='youdo') dotsNow(); if(S.rs) pushRally(); }); if(a[b.dataset.id+'_c']) mark(b.dataset.id,(a[b.dataset.id+'_n']||0)>=2&&!!Q[b.dataset.id].q.options); });
   if(S.presenting){ if(S.showAns) Object.keys(Q).forEach(function(id){ if(el(id+'_fb')) mark(id,true); }); return; }
   if(S.ro){ Object.keys(Q).forEach(function(id){ if(!el(id+'_fb')) return; if(showKey()) mark(id,true); }); }
   if(k==='donow'){ var f=function(){ S.L.donow.forEach(function(q,i){ mark('dn'+i,true); }); }; if(a.dnDone) f();
@@ -193,8 +194,8 @@ function wire(k){
   if(k==='cfu'){ if(S.D.cfuDone) Object.keys(Q).forEach(function(id){ mark(id,true); });
     on('cfGo',function(){ var ids=Object.keys(Q); if(ids.some(function(id){return Q[id].q.options?a['pick_'+id]==null:!String(a[id]||'').trim();})){ toast('Answer every question first.'); return; }
       var ok=ids.filter(isOk).length, t=ok>=ids.length-1?'go':ok<=Math.floor(ids.length/3)?'ready':'steady'; S.D.cfuDone=true; S.D.check=t; if(!tierSet()) S.D.tier=t; saveL(); render(); }); }
-  if(k==='youdo'){ tried(); each('[data-tier]',function(b){ b.addEventListener('click',function(){ S.D.tier=b.dataset.tier; saveL(); render(); }); }); }
-  if(k==='rally') each('[data-p]',function(b){ b.addEventListener('click',function(){ a.partner=b.dataset.p; saveL(); render(); }); });
+  if(k==='youdo'){ wireYouDo(); each('[data-tier]',function(b){ b.addEventListener('click',function(){ S.D.tier=b.dataset.tier; saveL(); render(); }); }); }
+  if(k==='rally'&&carded()) wireRally(); else if(k==='rally') each('[data-p]',function(b){ b.addEventListener('click',function(){ a.partner=b.dataset.p; saveL(); render(); }); });
   if(k==='exit'){ if(S.D.exitDone) S.L.exit.forEach(function(q,i){ mark('ex'+i,true); });
     on('exGo',function(){ if(S.L.exit.some(function(q,i){return a['pick_ex'+i]==null;})){ toast('Answer every question first.'); return; } S.D.exitDone=true; saveL(); render(); }); }
   if(k==='task') each('[data-tk]',function(c){ c.checked=!!a['tk'+c.dataset.tk]; if(lock) c.disabled=true; else c.addEventListener('change',function(){ a['tk'+c.dataset.tk]=c.checked; saveL(); }); });
@@ -203,7 +204,7 @@ function wire(k){
 function route(t){ var Y=S.L.youdo,o=[]; function add(l,p,lv,b){ l.forEach(function(q,i){ o.push({id:'yd_'+p+i,q:q,lv:lv,b:b}); }); }
   if(t==='ready'){ add(Y.ready,'r','ready'); add([Y.steady[0]],'s','steady','Stretch: one Steady question'); }
   else if(t==='go'){ add(Y.go,'g','go'); add([Y.ext],'x','ext','Extension'); } else { add(Y.steady,'s','steady'); add([Y.go[0]],'g','go','Stretch: one Go question'); } return o; }
-function tried(){ var e=el('ydT'); if(!e) return; var r=route(S.D.tier),n=r.filter(function(x){return S.D.answers[x.id+'_c'];}).length; e.innerHTML=r.map(function(x){ return '<i class="'+(S.D.answers[x.id+'_c']?'on':'')+'"></i>'; }).join('')+'<span>'+(n===r.length?'All questions tried':n+' of '+r.length+' tried')+'</span>'; }
+function dotsNow(){ var R=route(S.D.tier),a=S.D.answers; each('[data-y]',function(b){ var id=R[+b.dataset.y].id; b.classList.remove('ok','no'); if(a[id+'_c']) b.classList.add(isOkA(S.L,id,a)?'ok':'no'); }); var e=el('ydE'); if(e&&R.every(function(x){return a[x.id+'_c'];})) e.textContent='You have tried every question.'; }
 function pic(kind){ return S.L.ido.length||kind==='wedo'?'<figure class="model"><img src="'+IMG[S.L.key+'-'+kind]+'" alt="'+(kind==='ido'?'Picture model for the worked examples':'Picture model for the We Do questions')+'"></figure>':''; }
 function symTable(L){ return '<table class="ctable sym">'+L.symbols.map(function(s){return '<tr><td class="sym-k">'+esc(s[0])+'</td><td>'+esc(s[1])+'</td></tr>';}).join('')+'</table>'; }
 
@@ -218,10 +219,10 @@ mist:function(){ return slide('5',S.L.aol?'Avoid these common errors':'Spot the 
 wedo:function(){ Q={}; var W=S.L.wedo; return slide('6','We Do: solve together','<p>'+esc(W.intro)+'</p>'+pic('wedo')+W.items.map(function(q,i){return item('wd'+i,q,{mode:'try',num:'abcd'[i]});}).join('')+'<p class="frames">'+esc(W.note)+'</p>','teal'); },
 cfu:function(){ Q={}; var L=S.L,n=0,d=S.D&&S.D.cfuDone&&!S.presenting; return slide('7','Check for understanding','<p>'+(d?'Your next step: the <b>'+TIERS[S.D.tier]+'</b> route.'+(tierSet()?' Your teacher chose it for you.':''):'One try. Your answers choose your route for You Do.')+'</p>'+L.cfu.map(function(q,i){n++;return picks('cf'+i,q,{mode:'once',num:n});}).join('')+L.cfuType.map(function(q,i){n++;return item('ct'+i,q,{mode:'once',num:n});}).join('')+(S.presenting||S.ro||d?'':'<div class="btn-row"><button class="btn" id="cfGo">Hand in</button></div>'),'gold2'); },
 youdo:function(){ Q={}; var L=S.L; if(S.presenting) return slide('8','You Do: choose your level','<div class="pcols">'+['ready','steady','go'].map(function(t){ return '<div class="pcol '+t+'"><h3>'+TIERS[t]+'</h3><ol>'+L.youdo[t].map(function(q){return '<li>'+esc(q.q)+(S.showAns?'<b class="pans">'+esc(q.a)+'</b>':'')+'</li>';}).join('')+'</ol></div>'; }).join('')+'</div>');
-  var t=S.D.tier, free=!S.ro&&!tierSet()&&!S.cls.lockPaths; return slide('8','You Do: '+TIERS[t]+' route',(free?'<div class="seg" role="group" aria-label="Choose your route">'+Object.keys(TIERS).map(function(x){return '<button data-tier="'+x+'" aria-pressed="'+(x===t)+'">'+TIERS[x]+(S.D.check===x?' (suggested)':'')+'</button>';}).join('')+'</div>':'')+
-  '<details class="qa"'+(t==='ready'?' open':'')+'><summary>Help box</summary><div class="qa-a">'+esc(L.youdo.help).replace(/\n/g,'<br>')+'</div></details><div class="tried" id="ydT"></div>'+route(t).map(function(r,i){return (r.b?'<p class="bonus-lab">'+r.b+'</p>':'')+item(r.id,r.q,{mode:'try',num:'abcdef'[i],cls:'lvl-'+r.lv});}).join('')+'<details class="qa"><summary>My feedback symbols</summary><div class="qa-a">'+symTable(L)+'</div></details>'); },
+  return youDo(); },
 rally:function(){ Q={}; var L=S.L,p=A().partner||(S.ro?'A':null); var rules='<p class="frames">Partner A solves out loud while Partner B coaches. Then swap. Ask: “Did you estimate?”</p>';
   if(S.presenting) return slide('9','Rally Coach',rules+'<table class="ctable"><tr><th>Partner A</th><th>Partner B</th></tr>'+L.rally.map(function(r){return '<tr>'+r.map(function(q){return '<td>'+esc(q.q)+(S.showAns?'<b class="pans">'+esc(q.a)+'</b>':'')+'</td>';}).join('')+'</tr>';}).join('')+'</table>','red');
+  if(carded()) return rallyHTML();
   return slide('9','Rally Coach',rules+(S.ro?'':'<div class="seg" role="group" aria-label="Which partner are you?">'+['A','B'].map(function(x){return '<button data-p="'+x+'" aria-pressed="'+(x===p)+'">I am Partner '+x+'</button>';}).join('')+'</div>')+(S.home&&!p?'<p class="muted">At home? Ask someone in your family to be your coach, or do both sets.</p>':'')+(p?L.rally.map(function(r,i){return item('rc'+p+i,r[p==='A'?0:1],{mode:'try',num:i+1});}).join(''):''),'red'); },
 task:function(){ return slide('6','The Road Trip task','<p>Your teacher gives you the task on paper. Tick each part when you have finished and checked it.</p><table class="ctable tk">'+S.L.task.map(function(t,i){return '<tr><td>'+(S.presenting?'':'<input type="checkbox" data-tk="'+i+'" id="tk'+i+'">')+'</td><td><label for="tk'+i+'"><b>'+esc(t[0])+'</b><br>'+esc(t[1])+'</label></td><td>'+t[2]+' min</td></tr>';}).join('')+'</table><h3>My checking symbols</h3>'+symTable(S.L),'magenta2'); },
 exit:function(){ Q={}; var d=S.D&&S.D.exitDone&&!S.presenting; return slide('10','Exit Ticket','<p>'+(d?'Handed in. Read the notes under each question.':'On your own. One try.')+'</p>'+S.L.exit.map(function(q,i){return picks('ex'+i,q,{mode:'once',num:i+1});}).join('')+(S.presenting||S.ro||d?'':'<div class="btn-row"><button class="btn" id="exGo">Hand in my exit ticket</button></div>'),'sky'); },
@@ -237,7 +238,7 @@ function openReflect(w){ store.getDoc(S.code,S.code2+'__W'+w).then(function(d){ 
 var CAN=['','I need help','With a reminder','I can teach it'];
 function vReflect(m){
   var R=S.R,d=R.d,w=UNIT.weeks.filter(function(x){return x.wk===R.wk;})[0],ro=weekState(R.wk)!=='open',tw=(S.t.weeks||{})[R.wk],syms=(LESSONS.filter(function(L){return L.wk===R.wk;})[0]).symbols,dis=ro?' disabled':'';
-  m.innerHTML='<div class="stu-top"><button class="btn ghost sm" id="rB">Back to unit</button><b>Week '+w.wk+' reflection</b><span class="me">'+esc(S.code2)+'</span></div>'+(ro?'<p class="robar"><b>Read only.</b> This week is closed.</p>':'')+
+  m.innerHTML='<div class="stu-top"><button class="btn ghost sm" id="rB">Back to unit</button><b>Week '+w.wk+' reflection</b><span class="me">'+esc(myLabel())+'</span></div>'+(ro?'<p class="robar"><b>Read only.</b> This week is closed.</p>':'')+
   (tw?teacherReply(tw,syms):'')+
   slide('1','Where am I on the rubric?','<p>Read each row. Tap the box that sounds most like you this week. Be honest: this helps your teacher plan.</p>'+UNIT.rubric.map(function(r,ci){
     return '<fieldset class="rub"><legend>'+esc(r.name)+'</legend><div class="rubrow">'+LV.map(function(l,li){return '<button type="button" class="rb '+l+'" data-c="'+ci+'" data-l="'+l+'" aria-pressed="'+(d.levels[ci]===l)+'"'+dis+'><b>'+l+'</b><span>'+esc(r.me[li])+'</span></button>';}).join('')+'</div></fieldset>'; }).join(''),'magenta2')+
@@ -269,7 +270,7 @@ function progressHTML(code2,docs,t,te){
     return '<div class="out v'+(last||0)+'"><p>'+esc(o.can)+'</p><b>'+(last?CAN[last]+' <small>Week '+wk+'</small>':'Not reflected on yet')+'</b></div>'; }).join('')+'</div>'+
   '<h2 class="sec">Lessons</h2><div class="lprog">'+LESSONS.map(function(L){ var d=g('__L'+L.n),st=stagesOf(L),p=d?(d.finished?100:Math.round(((d.far||0))/(st.length-1)*100)):0; return '<div><span class="ln">'+L.n+'</span><b>'+esc(L.short)+'</b><div class="barx"><i style="width:'+p+'%"></i></div><span>'+(d?(d.finished?'Finished':'Started'):'Not started')+'</span>'+(d&&d.tier&&d.cfuDone?'<span class="chip '+d.tier+'">'+TIERS[d.tier]+'</span>':'<span></span>')+'<span>'+(ew(exitWord(L.n,d))||'')+'</span></div>'; }).join('')+'</div>';
 }
-function vProgress(m){ m.innerHTML='<p class="loading">Loading…</p>'; myDocs().then(function(){ if(S.view!=='progress') return; m.innerHTML='<div class="stu-top"><button class="btn ghost sm" id="gB">Back to unit</button><b>My progress: '+esc(UNIT.title)+'</b><span class="me">'+esc(S.code2)+'</span></div>'+progressHTML(S.code2,S.docs,S.t); on('gB',function(){ go('unit'); }); }); }
+function vProgress(m){ m.innerHTML='<p class="loading">Loading…</p>'; myDocs().then(function(){ if(S.view!=='progress') return; m.innerHTML='<div class="stu-top"><button class="btn ghost sm" id="gB">Back to unit</button><b>My progress: '+esc(UNIT.title)+'</b><span class="me">'+esc(myLabel())+'</span></div>'+progressHTML(S.code2,S.docs,S.t); on('gB',function(){ go('unit'); }); }); }
 
 /* ================= teacher ================= */
 function vSignin(m){
@@ -288,27 +289,27 @@ function vClasses(m){
     each('[data-c]',function(b){ b.addEventListener('click',function(){ openClass(list.filter(function(c){return c.code===b.dataset.c;})[0]); }); });
     on('cO',function(){ clearSubs(); S.cls=null; store.signOut().then(function(){ go(''); }); });
     on('cN',function(){ var l=el('cL').value.trim(); if(!l) return toast('Type a class label.'); var code='',a='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; for(var i=0;i<5;i++) code+=a[Math.floor(Math.random()*a.length)];
-      var c={code:code,unit:'decimals',label:l,lessons:{},weeks:{},week:4,showAnswers:true,lockPaths:false,reopen:{},live:{on:false,lesson:1,upto:0}}; LESSONS.forEach(function(L){c.lessons[L.n]='hidden';}); UNIT.weeks.forEach(function(w){c.weeks[w.wk]='hidden';});
-      store.createClass(c).then(function(){ openClass(c); }).catch(function(e){ toast('Could not create the class: '+esc(e.code||e.message)); }); });
+      var c={code:code,unit:'decimals',label:l,lessons:{},weeks:{},week:4,showAnswers:true,lockPaths:false,reopen:{},live:{on:false,lesson:1,upto:0},cards:true,rolls:[]}; LESSONS.forEach(function(L){c.lessons[L.n]='hidden';}); UNIT.weeks.forEach(function(w){c.weeks[w.wk]='hidden';});
+      store.createClass(c).then(function(){ openClass(c); go('cards'); }).catch(function(e){ toast('Could not create the class: '+esc(e.code||e.message)); }); });
   }).catch(function(e){ m.innerHTML='<p class="fb show no">Could not load your classes: '+esc(e.code||e.message)+'</p>'; });
 }
-function openClass(c){ clearSubs(); S.cls=c; S.code=c.code; S.code2=null; S.wk=c.week||4; S.docs={}; S.allT={};
-  var re=function(){ if(({lessons:1,weekly:1,live:1,grid:1,pupil:1,cards:1})[S.view]&&!document.querySelector('#screen textarea:focus,#screen input[type=text]:focus,#screen details[open] select:focus')) keepOpen(render); };
-  offs.push(store.watchClass(c.code,function(x){ S.cls=x; re(); })); offs.push(store.watchDocs(c.code,function(d){ S.docs=d; re(); })); offs.push(store.watchAllTeacher(c.code,function(t){ S.allT=t; re(); })); go('lessons'); }
+function openClass(c){ clearSubs(); S.cls=c; S.code=c.code; S.code2=null; S.wk=c.week||4; S.docs={}; S.allT={}; S.cards={};
+  var re=function(){ if(({lessons:1,weekly:1,live:1,grid:1,pupil:1,cards:1,work:1})[S.view]&&!el('sheet')&&!document.querySelector('#screen textarea:focus,#screen input[type=text]:focus,#screen details[open] select:focus')) keepOpen(render); };
+  offs.push(store.watchClass(c.code,function(x){ S.cls=x; re(); })); offs.push(store.watchDocs(c.code,function(d){ S.docs=d; re(); })); offs.push(store.watchAllTeacher(c.code,function(t){ S.allT=t; re(); })); store.getCards(c.code).then(function(x){ S.cards=x||{}; re(); }).catch(function(){}); go('lessons'); }
 function keepOpen(fn){ var o=[].map.call(document.querySelectorAll('details[data-k][open]'),function(d){return d.dataset.k;}),y=scrollY; fn(); o.forEach(function(k){ var d=document.querySelector('details[data-k="'+k+'"]'); if(d) d.open=true; }); window.scrollTo(0,y); }
-function tabs(cur){ return '<div class="pagehead"><div><p class="hero-sub">'+esc(UNIT.title)+' · '+esc(S.cls.label)+'</p><h1>'+({lessons:'Lessons',weekly:'Weekly reflections',live:'Live lesson',grid:'Student progress',cards:'Code cards'})[cur]+'</h1></div><div class="cc"><small>Class code</small><b>'+esc(S.cls.code)+'</b></div></div><nav class="tabs" aria-label="Teacher pages">'+[['lessons','Lessons'],['weekly','Weekly reflections'],['live','Live lesson'],['grid','Student progress'],['cards','Code cards']].map(function(t){return '<button data-go="'+t[0]+'"'+(t[0]===cur?' aria-current="page"':'')+'>'+t[1]+'</button>';}).join('')+'<button data-go="classes" class="lite">'+(DEMO?'':'My classes')+'</button></nav>'; }
+function tabs(cur){ return '<div class="pagehead"><div><p class="hero-sub">'+esc(UNIT.title)+' · '+esc(S.cls.label)+'</p><h1>'+({lessons:'Lessons',weekly:'Weekly reflections',live:'Live lesson',grid:'Student progress',cards:'Code cards',work:'Working and feedback'})[cur]+'</h1></div><div class="cc"><small>Class code</small><b>'+esc(S.cls.code)+'</b></div></div><nav class="tabs" aria-label="Teacher pages">'+[['lessons','Lessons'],['weekly','Weekly reflections'],['work','Working'],['live','Live lesson'],['grid','Student progress'],['cards','Code cards']].map(function(t){return '<button data-go="'+t[0]+'"'+(t[0]===cur?' aria-current="page"':'')+'>'+t[1]+'</button>';}).join('')+'<button data-go="classes" class="lite">'+(DEMO?'':'My classes')+'</button></nav>'; }
 function wireTabs(){ each('[data-go]',function(b){ b.addEventListener('click',function(){ if(DEMO&&b.dataset.go==='classes') return; go(b.dataset.go); }); }); }
 function patch(p){ Object.assign(S.cls,p); return store.saveClass(S.code,p).catch(function(e){ toast('Not saved: '+esc(e.code||e.message)); }); }
-function pupils(){ var s={}; Object.keys(S.docs).forEach(function(k){ s[S.docs[k].code2]=1; }); roster().forEach(function(r){ s[r.code]=1; }); return Object.keys(s).sort(); }
-function roster(){ try{ return JSON.parse(lsGet('roster-'+S.code)||'[]'); }catch(e){ return []; } }
-function nm(c){ var r=roster().filter(function(x){return x.code===c;})[0]; return '<b>'+esc(r?r.name:c)+'</b>'+(r?' <small>'+esc(c)+'</small>':''); }
+function pupils(){ var s={}; Object.keys(S.docs).forEach(function(k){ s[S.docs[k].code2]=1; }); Object.keys(S.cards||{}).forEach(function(c){ s[c]=1; }); return Object.keys(s).sort(); }
+function nm(c){ var k=carded()&&/^\d/.test(c),n=k&&namesOf()[rollOf(c)]; return k?'<b>'+(+rollOf(c))+(n?'. '+esc(n):'')+'</b> <small>'+esc(c)+'</small>':'<b>'+esc(c)+'</b>'; }
+function plain(c){ var k=carded()&&/^\d/.test(c),n=k&&namesOf()[rollOf(c)]; return k?rollName(rollOf(c))+(n?', '+n:''):c; }
 function saveTe(c,fn){ var t=JSON.parse(JSON.stringify(S.allT[c]||{})); fn(t); S.allT[c]=t; return store.saveTeacher(S.code,c,t).catch(function(e){ toast('Not saved: '+esc(e.code||e.message)); }); }
 function segState(kind,id,cur){ return '<div class="seg s3" role="group" aria-label="Who can see this">'+['hidden','open','locked'].map(function(s){return '<button data-k="'+kind+'" data-id="'+id+'" data-s="'+s+'" class="'+s+'" aria-pressed="'+(s===cur)+'">'+STATE_LABEL[s]+'</button>';}).join('')+'</div>'; }
 
 function vTLessons(m){
   var P=pupils();
   m.innerHTML=tabs('lessons')+UNIT.weeks.map(function(w){ return '<section class="wk"><h2>Week '+w.wk+' <small>'+esc(w.title)+'</small></h2><div class="tl">'+LESSONS.filter(function(L){return L.wk===w.wk;}).map(function(L){ var st=(S.cls.lessons||{})[L.n]||'hidden',ro=Object.keys(S.cls.reopen||{}).filter(function(c){return S.cls.reopen[c][L.n];}),fin=P.filter(function(c){var d=S.docs[c+'__L'+L.n];return d&&d.finished;}).length;
-    return '<div class="tlr '+st+'"><span class="ln">'+L.n+'</span><div class="tlt"><b>'+esc(L.title)+'</b><small>'+(L.aol?'Keep hidden until the day of the test.':fin?fin+' of '+P.length+' students finished':'No one has finished yet')+(ro.length?' · Reopened for '+ro.map(esc).join(', '):'')+'</small></div>'+segState('lessons',L.n,st)+'<div class="acts"><button class="btn sm" data-pr="'+L.n+'">Display</button><button class="btn ghost sm" data-pl="'+L.n+'">Lesson plan</button>'+(st==='locked'||st==='hidden'?'<select class="in sm" data-re="'+L.n+'" aria-label="Reopen Lesson '+L.n+' for one student"><option value="">Reopen for…</option>'+P.map(function(c){return '<option value="'+esc(c)+'">'+esc(c)+(ro.indexOf(c)>=0?' (close again)':'')+'</option>';}).join('')+'</select>':'')+'</div></div>'; }).join('')+
+    return '<div class="tlr '+st+'"><span class="ln">'+L.n+'</span><div class="tlt"><b>'+esc(L.title)+'</b><small>'+(L.aol?'Keep hidden until the day of the test.':fin?fin+' of '+P.length+' students finished':'No one has finished yet')+(ro.length?' · Reopened for '+ro.map(plain).map(esc).join(', '):'')+'</small></div>'+segState('lessons',L.n,st)+'<div class="acts"><button class="btn sm" data-pr="'+L.n+'">Display</button><button class="btn ghost sm" data-pl="'+L.n+'">Lesson plan</button>'+(st==='locked'||st==='hidden'?'<select class="in sm" data-re="'+L.n+'" aria-label="Reopen Lesson '+L.n+' for one student"><option value="">Reopen for…</option>'+P.map(function(c){return '<option value="'+esc(c)+'">'+esc(plain(c))+(ro.indexOf(c)>=0?' (close again)':'')+'</option>';}).join('')+'</select>':'')+'</div></div>'; }).join('')+
     '<div class="tlr refl"><span class="ln r">R</span><div class="tlt"><b>Week '+w.wk+' reflection</b><small>Students choose their rubric level</small></div>'+segState('weeks',w.wk,(S.cls.weeks||{})[w.wk]||'hidden')+'<div class="acts"><button class="btn ghost sm" data-wk="'+w.wk+'">See replies</button></div></div></div></section>'; }).join('')+
     '<section class="wk"><h2>Settings</h2><label class="setl"><input type="checkbox" id="sA"'+(S.cls.showAnswers!==false?' checked':'')+'> Show correct answers in read-only lessons</label><label class="setl"><input type="checkbox" id="sL"'+(S.cls.lockPaths?' checked':'')+'> Stop students from changing their Ready, Steady or Go route</label></section>';
   wireTabs();
@@ -316,7 +317,7 @@ function vTLessons(m){
   each('[data-pr]',function(b){ b.addEventListener('click',function(){ S.L=les(+b.dataset.pr); S.pi=0; S.showAns=false; go('present'); }); });
   each('[data-pl]',function(b){ b.addEventListener('click',function(){ S.L=les(+b.dataset.pl); go('plan'); }); });
   each('[data-wk]',function(b){ b.addEventListener('click',function(){ S.wk=+b.dataset.wk; go('weekly'); }); });
-  each('[data-re]',function(b){ b.addEventListener('change',function(){ var c=b.value,n=b.dataset.re; if(!c) return; var r=JSON.parse(JSON.stringify(S.cls.reopen||{})); r[c]=r[c]||{}; if(r[c][n]) delete r[c][n]; else r[c][n]=true; toast(r[c][n]?'Lesson '+n+' is open for '+esc(c)+' only.':'Lesson '+n+' is closed again for '+esc(c)+'.'); patch({reopen:r}); render(); }); });
+  each('[data-re]',function(b){ b.addEventListener('change',function(){ var c=b.value,n=b.dataset.re; if(!c) return; var r=JSON.parse(JSON.stringify(S.cls.reopen||{})); r[c]=r[c]||{}; if(r[c][n]) delete r[c][n]; else r[c][n]=true; toast(r[c][n]?'Lesson '+n+' is open for '+esc(plain(c))+' only.':'Lesson '+n+' is closed again for '+esc(plain(c))+'.'); patch({reopen:r}); render(); }); });
   on('sA',function(){ patch({showAnswers:this.checked}); },'change'); on('sL',function(){ patch({lockPaths:this.checked}); },'change');
 }
 
@@ -345,15 +346,15 @@ function vTWeekly(m){
   var dr={}; function D(c){ return dr[c]=dr[c]||JSON.parse(JSON.stringify(((S.allT[c]||{}).weeks||{})[w]||{})); }
   each('[data-tl]',function(s){ s.addEventListener('change',function(){ var d=D(s.dataset.tl); d.levels=d.levels||[null,null,null]; d.levels[+s.dataset.ci]=s.value||null; }); });
   each('[data-sy]',function(b){ b.addEventListener('click',function(){ var d=D(b.dataset.sy); d.sym=+b.dataset.i; each('[data-sy="'+b.dataset.sy+'"]',function(x){x.setAttribute('aria-pressed',x===b);}); }); });
-  each('[data-sv]',function(b){ b.addEventListener('click',function(){ var c=b.dataset.sv,d=D(c); d.note=el('n-'+c).value.trim(); d.at=Date.now(); el('n-'+c).blur(); saveTe(c,function(t){ t.weeks=t.weeks||{}; t.weeks[w]=d; }).then(function(){ toast('Reply sent to '+esc(c)+'.'); keepOpen(render); }); }); });
+  each('[data-sv]',function(b){ b.addEventListener('click',function(){ var c=b.dataset.sv,d=D(c); d.note=el('n-'+c).value.trim(); d.at=Date.now(); el('n-'+c).blur(); saveTe(c,function(t){ t.weeks=t.weeks||{}; t.weeks[w]=d; }).then(function(){ toast('Reply sent to '+esc(plain(c))+'.'); keepOpen(render); }); }); });
   each('[data-pu]',function(b){ b.addEventListener('click',function(){ S.pu=b.dataset.pu; go('pupil'); }); });
 }
 function vTGrid(m){ var P=pupils();
   m.innerHTML=tabs('grid')+'<p class="lead">Each box shows the student’s own level, then yours. Tap a code to open the whole unit.</p><div class="scroll"><table class="track grid"><thead><tr><th rowspan="2">Student</th>'+UNIT.weeks.map(function(w){return '<th colspan="3">Week '+w.wk+'</th>';}).join('')+'<th colspan="3">Test (AOL)</th></tr><tr>'+[0,1,2,3].map(function(){return '<th>Part of a whole</th><th>Read and compare</th><th>Four operations</th>';}).join('')+'</tr></thead><tbody>'+P.map(function(c){ var t=S.allT[c]||{}; return '<tr><th scope="row"><button class="linkb" data-pu="'+esc(c)+'">'+nm(c)+'</button></th>'+UNIT.weeks.map(function(w){ var d=S.docs[c+'__W'+w.wk],tl=((t.weeks||{})[w.wk]||{}).levels||[]; return [0,1,2].map(function(ci){return '<td>'+lvChip(d&&d.levels[ci])+lvChip(tl[ci],' t')+'</td>';}).join(''); }).join('')+[0,1,2].map(function(ci){return '<td>'+lvChip((t.test||[])[ci],' t')+'</td>';}).join('')+'</tr>'; }).join('')+'</tbody></table></div><p class="key">'+lvChip('M')+' student’s own level '+lvChip('M',' t')+' your level</p>';
   wireTabs(); each('[data-pu]',function(b){ b.addEventListener('click',function(){ S.pu=b.dataset.pu; go('pupil'); }); }); }
 function vTPupil(m){ var c=S.pu; if(!c) return go('grid'); var t=S.allT[c]||{};
-  m.innerHTML='<div class="stu-top noprint"><button class="btn ghost sm" id="pB">Back</button><b>'+nm(c)+'</b><span class="sp"></span>'+(DEMO?'':'<button class="btn sm" id="pP">Print</button>')+'</div><div class="pagehead"><div><p class="hero-sub">'+esc(UNIT.sub)+' · '+esc(S.cls.label)+'</p><h1>'+esc(UNIT.title)+': '+esc(c)+'</h1></div></div>'+progressHTML(c,S.docs,t,true)+
-  '<section class="wk noprint"><h2>Your decisions for '+esc(c)+'</h2><div class="dec"><div><h3>Test (AOL) level</h3>'+UNIT.rubric.map(function(r,ci){return '<label class="lrowx"><span>'+esc(r.name)+'</span><select class="in sm" data-te="'+ci+'"><option value="">–</option>'+LV.map(function(l){return '<option'+((t.test||[])[ci]===l?' selected':'')+'>'+l+'</option>';}).join('')+'</select></label>';}).join('')+'</div><div><h3>You Do route</h3>'+LESSONS.filter(function(L){return L.youdo;}).map(function(L){return '<label class="lrowx"><span>'+L.n+'. '+esc(L.short)+'</span><select class="in sm" data-ti="'+L.n+'"><option value="">Student’s own</option>'+Object.keys(TIERS).map(function(x){return '<option value="'+x+'"'+((t.tiers||{})[L.n]===x?' selected':'')+'>'+TIERS[x]+'</option>';}).join('')+'</select></label>';}).join('')+'</div></div></section>';
+  m.innerHTML='<div class="stu-top noprint"><button class="btn ghost sm" id="pB">Back</button><b>'+nm(c)+'</b><span class="sp"></span>'+(DEMO?'':'<button class="btn sm" id="pP">Print</button>')+'</div><div class="pagehead"><div><p class="hero-sub">'+esc(UNIT.sub)+' · '+esc(S.cls.label)+'</p><h1>'+esc(UNIT.title)+': '+esc(plain(c))+'</h1></div></div>'+progressHTML(c,S.docs,t,true)+
+  '<section class="wk noprint"><h2>Your decisions for '+esc(plain(c))+'</h2><div class="dec"><div><h3>Test (AOL) level</h3>'+UNIT.rubric.map(function(r,ci){return '<label class="lrowx"><span>'+esc(r.name)+'</span><select class="in sm" data-te="'+ci+'"><option value="">–</option>'+LV.map(function(l){return '<option'+((t.test||[])[ci]===l?' selected':'')+'>'+l+'</option>';}).join('')+'</select></label>';}).join('')+'</div><div><h3>You Do route</h3>'+LESSONS.filter(function(L){return L.youdo;}).map(function(L){return '<label class="lrowx"><span>'+L.n+'. '+esc(L.short)+'</span><select class="in sm" data-ti="'+L.n+'"><option value="">Student’s own</option>'+Object.keys(TIERS).map(function(x){return '<option value="'+x+'"'+((t.tiers||{})[L.n]===x?' selected':'')+'>'+TIERS[x]+'</option>';}).join('')+'</select></label>';}).join('')+'</div></div></section>';
   on('pB',function(){ go('grid'); }); on('pP',function(){ window.print(); });
   each('[data-te]',function(s){ s.addEventListener('change',function(){ saveTe(c,function(t){ t.test=t.test||[null,null,null]; t.test[+s.dataset.te]=s.value||null; }).then(render); }); });
   each('[data-ti]',function(s){ s.addEventListener('change',function(){ saveTe(c,function(t){ t.tiers=t.tiers||{}; if(s.value) t.tiers[s.dataset.ti]=s.value; else delete t.tiers[s.dataset.ti]; }).then(function(){ toast('Saved.'); }); }); });
@@ -376,13 +377,6 @@ function vTPlan(m){ var L=S.L; if(!L) return go('lessons'); S.presenting=false;
   '<p class="inquiry">'+esc(L.lo)+'</p><div class="kud"><div class="k know"><b>Unit outcomes</b>'+L.out.map(function(o){return '<p>'+esc(UNIT.outcomes[o-1].full)+'</p>';}).join('')+'</div><div class="k und"><b>Rubric focus</b>'+L.crit.map(function(c){return '<p>'+esc(UNIT.rubric[c].name)+'</p>';}).join('')+'</div><div class="k do"><b>Watch for</b>'+L.mistakes.slice(0,2).map(function(x){return '<p>'+esc(x.q)+': '+esc(x.why)+'</p>';}).join('')+(L.mistakes.length?'':'<p>'+esc(L.know[4])+'</p>')+'</div></div>'+
   '<table class="ctable planx"><thead><tr><th>Time</th><th>Stage</th><th>Teacher</th><th>Students</th></tr></thead><tbody>'+L.plan.map(function(r){return '<tr><td>'+r[0]+' min</td><td><b>'+esc(r[1])+'</b></td><td>'+esc(r[2])+'</td><td>'+esc(r[3])+'</td></tr>';}).join('')+'</tbody></table>';
   on('lpB',function(){ go('lessons'); }); on('lpP',function(){ window.print(); }); }
-function vTCards(m){ var r=roster();
-  m.innerHTML=tabs('cards')+'<p class="lead">Names stay on this device and on your printout. Only the codes go online.</p>'+(DEMO?'<p class="notice">In the live app you paste your class list here and print one card per student.</p>':'<label class="fld" for="kN">Class list, one student per line</label><textarea class="in" id="kN" style="min-height:140px">'+esc(r.map(function(x){return x.name;}).join('\n'))+'</textarea><div class="btn-row noprint"><button class="btn" id="kG">Make codes</button>'+(r.length?'<button class="btn sky" id="kP">Print cards</button>':'')+'</div>')+
-  '<div class="cards">'+r.map(function(x){return '<div class="pcard"><small>'+esc(UNIT.title)+' · class code</small><b>'+esc(S.code)+'</b><small>Your code</small><b class="big">'+esc(x.code)+'</b><span>'+esc(x.name)+'</span></div>';}).join('')+'</div>';
-  wireTabs(); on('kP',function(){ window.print(); });
-  on('kG',function(){ var W='FOX OWL BEE ELK CUB RAY JAY YAK KOI ANT BAT CAT DOE EEL GNU HEN IBIS KIT LARK MOLE NEWT ORCA QUAIL ROBIN SEAL TERN VOLE WREN'.split(' '),tk={},by={}; r.forEach(function(x){tk[x.code]=1;by[x.name.toLowerCase()]=x.code;}); pupils().forEach(function(c){tk[c]=1;});
-    var l=el('kN').value.split('\n').map(function(s){return s.trim();}).filter(Boolean).map(function(n){ var c=by[n.toLowerCase()]; while(!c||(!by[n.toLowerCase()]&&tk[c])) c=W[Math.floor(Math.random()*W.length)]+'-'+(10+Math.floor(Math.random()*90)); tk[c]=1; return {name:n,code:c}; }); lsSet('roster-'+S.code,JSON.stringify(l)); render(); }); }
-
 /* ================= start ================= */
 function boot(){ store=DEMO?DemoStore():FireStore(firebaseConfig); 
   store.ready().then(function(){ if(location.hash&&location.hash!=='#join') history.replaceState(null,'',location.pathname+location.search); render(); });
